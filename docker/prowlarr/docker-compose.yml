@@ -2,6 +2,7 @@ version: "3.2"
 services:
   prowlarr:
     container_name: prowlarr
+    restart: unless-stopped
     image: ghcr.io/hotio/prowlarr:release-3.1.0.5799@sha256:a05d74c63c00d6fda36fcdf63c1d31a67f94383f8da15ed969fc6f097566d94a
     ports:
       - 9696:9696
