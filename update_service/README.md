@@ -5,8 +5,8 @@ patched, once a week, without ever crossing a major version.
 
 | Stack | Postgres | Redis |
 |---|---|---|
-| authentik | `authentik_postgresql` (`postgres:16-alpine`) | — |
-| paperless | `paperless_db` (`postgres:16-alpine`) | `paperless_redis` (`redis:7-alpine`) |
+| authentik | `authentik_postgresql` (`postgres:18-alpine`) | — |
+| paperless | `paperless_db` (`postgres:18-alpine`) | `paperless_redis` (`redis:8-alpine`) |
 
 Authentik 2025.10+ no longer uses Redis, so `authentik_redis` was removed on
 2026-12-24. Its old data directory `/home/hugo/authentik/redis` (bind mount) is
@@ -51,9 +51,34 @@ processes one stack at a time:
    Kuma push monitor (interval 8 days, Telegram notification). A failed run
    sends `down`, and a missing run times out after 8 days.
 
-Newer major versions, for example Postgres 16→19 or Redis 7→8, are only
+Newer major versions, for example Postgres 18→19, are only
 listed in the log and the Kuma message (`MANUAL major upgrade available`).
-They need a planned migration.
+They need a planned migration. Check first that both Authentik and Paperless-ngx
+support the new Postgres major (their CI matrices and sample compose files);
+on 2026-12-24 that was at most Postgres 18.
+
+### Postgres major upgrade (done 16→18 on 2026-12-24)
+
+Use dump/restore into a **new** host directory, so the old data directory stays
+untouched and rollback is just restoring the old compose file:
+
+1. Pre-pull the new image and rehearse the restore in a throwaway container;
+   compare per-table `count(*)`, sequences and object counts. From PG18,
+   `pg_constraint` also contains NOT NULL constraints (`contype = 'n'`), so
+   exclude those when comparing with an older major.
+2. Stop the apps, then dump: `pg_dumpall --globals-only`, `pg_dump -Fc` and a
+   full `pg_dumpall`. Stop Postgres, tar the old data directory, and save the
+   compose file.
+3. In compose: change the image and mount a new directory at `/var/lib/postgresql`
+   (the postgres 18+ images use `PGDATA=/var/lib/postgresql/<major>/docker`).
+   Create the directory as **uid 70** (the alpine `postgres` user); if it is
+   root-owned with 0700, initdb fails with `Permission denied`.
+4. Start Postgres, restore the globals (only `role ... already exists` is OK)
+   and `pg_restore --exit-on-error --single-transaction`, run `vacuumdb -Z`,
+   compare the counts, and start the apps.
+
+A Redis major upgrade (7→8) can read the old RDB, but the old version cannot
+read the new one. Keep a copy of `dump.rdb` from before the upgrade for rollback.
 
 ## Install / update
 

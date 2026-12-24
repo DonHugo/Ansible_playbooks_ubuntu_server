@@ -19,7 +19,7 @@ services:
   # ----------------------------------------------------------
   paperless_db:
     container_name: paperless_db
-    image: docker.io/library/postgres:16-alpine
+    image: docker.io/library/postgres:18-alpine
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -d $${POSTGRES_DB} -U $${POSTGRES_USER}"]
@@ -28,7 +28,7 @@ services:
       retries: 5
       timeout: 5s
     volumes:
-      - /home/hugo/paperless/pgdata:/var/lib/postgresql/data
+      - /home/hugo/paperless/postgres:/var/lib/postgresql
     environment:
       POSTGRES_DB: ${PAPERLESS_DB_NAME:-paperless}
       POSTGRES_USER: ${PAPERLESS_DB_USER:-paperless}
@@ -41,7 +41,7 @@ services:
   # ----------------------------------------------------------
   paperless_redis:
     container_name: paperless_redis
-    image: docker.io/library/redis:7-alpine
+    image: docker.io/library/redis:8-alpine
     restart: unless-stopped
     command: --save 60 1 --loglevel warning
     healthcheck:
