@@ -1,8 +1,5 @@
 - hosts: all
   become: yes
-  vars:
-    photoprism_dump_dir: /home/skogsparlan/backup/app_backup/photoprism/backup/mysql
-    photoprism_dump_keep: 30
   tasks:
   - name: create directories if they don't exist
     file:
@@ -15,28 +12,3 @@
       src: /home/hugo/photoprism/storage/backup
       dest: /home/skogsparlan/backup/app_backup/photoprism/
       backup: yes
-
-  # Retention: keep the newest N dumps. One dump = one date key (2026-12-23, 2026-12-24_004400);
-  # all variants of a key (.sql, .sql.gz, Ansible backup copies) are kept or removed together.
-  - name: Find PhotoPrism database dumps on the share
-    ansible.builtin.find:
-      paths: "{{ photoprism_dump_dir }}"
-      patterns: '^[0-9]{4}-[0-9]{2}-[0-9]{2}(_[0-9]{6})?\.sql.*$'
-      use_regex: true
-      file_type: file
-    register: photoprism_dumps
-
-  - name: Determine the newest dumps to keep
-    ansible.builtin.set_fact:
-      photoprism_dump_keys_keep: "{{ (photoprism_dumps.files | map(attribute='path') | map('basename') | map('regex_replace', '\\.sql.*$', '') | unique | sort)[-photoprism_dump_keep:] }}"
-
-  - name: Remove dumps older than the newest {{ photoprism_dump_keep }}
-    ansible.builtin.file:
-      path: "{{ item.path }}"
-      state: absent
-    loop: "{{ photoprism_dumps.files }}"
-    loop_control:
-      label: "{{ item.path | basename }}"
-    when:
-      - photoprism_dump_keys_keep | length == photoprism_dump_keep
-      - (item.path | basename | regex_replace('\\.sql.*$', '')) not in photoprism_dump_keys_keep
