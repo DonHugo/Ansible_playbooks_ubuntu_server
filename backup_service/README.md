@@ -18,7 +18,6 @@ All backups are stored on the server under:
 | `backup_radarr.yml` | Radarr | Config + built-in backups |
 | `backup_bazarr.yml` | Bazarr | Config |
 | `backup_prowlarr.yml` | Prowlarr | Config |
-| `backup_readarr.yml` | Readarr | Config |
 | `backup_photoprism.yml` | Photoprism | Config + storage |
 | `backup_nzbget.yml` | NZBGet | Config |
 | `backup_qbittorrent.yml` | qBittorrent | Config |
