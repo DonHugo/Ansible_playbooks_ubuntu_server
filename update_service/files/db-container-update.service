@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly patch/minor update of Authentik and Paperless Postgres/Redis containers
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/db-container-update
+TimeoutStartSec=2h
+Nice=10

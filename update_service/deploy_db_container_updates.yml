@@ -1,0 +1,101 @@
+# ============================================================
+# Install the weekly Postgres/Redis update job on ubuntu-1 (ubuntu_main)
+#
+# Installs:
+#   /usr/local/sbin/db-container-update            (update script)
+#   /etc/db-container-update/db-container-update.conf
+#   /etc/db-container-update/kuma.env              (only if db_update_kuma_push_url is set)
+#   db-container-update.service + .timer           (Sunday 04:15 Europe/Stockholm)
+#
+# Also pins Authentik's Redis image from the floating redis:alpine tag to
+# its current major (redis:8-alpine) so updates never cross a major version.
+#
+# Usage:
+#   ansible-playbook -i inventory/semaphore_inventory.yml.local \
+#     update_service/deploy_db_container_updates.yml \
+#     -e db_update_kuma_push_url=https://uptime-kuma.example/api/push/<token>
+# See update_service/README.md for verification and rollback.
+# ============================================================
+
+- hosts: "{{ target_hosts | default('ubuntu_main') }}"
+  become: yes
+
+  vars:
+    authentik_compose: /home/ansible/repos/Ansible_playbooks_ubuntu_server/docker/authentik/docker-compose.yml
+
+  tasks:
+
+    - name: Ensure required tools are installed
+      ansible.builtin.apt:
+        name:
+          - jq
+          - curl
+        state: present
+
+    - name: Create config directory
+      ansible.builtin.file:
+        path: /etc/db-container-update
+        state: directory
+        owner: root
+        group: root
+        mode: 0750
+
+    - name: Install update script
+      ansible.builtin.copy:
+        src: files/db-container-update.sh
+        dest: /usr/local/sbin/db-container-update
+        owner: root
+        group: root
+        mode: 0750
+
+    - name: Install update configuration
+      ansible.builtin.copy:
+        src: files/db-container-update.conf
+        dest: /etc/db-container-update/db-container-update.conf
+        owner: root
+        group: root
+        mode: 0640
+
+    - name: Install Uptime Kuma push URL
+      ansible.builtin.copy:
+        content: "KUMA_PUSH_URL={{ db_update_kuma_push_url }}\n"
+        dest: /etc/db-container-update/kuma.env
+        owner: root
+        group: root
+        mode: 0600
+      no_log: true
+      when: db_update_kuma_push_url is defined
+
+    # Floating redis:alpine allows major jumps; pin to the running major.
+    - name: Pin Authentik Redis image to its current major
+      ansible.builtin.replace:
+        path: "{{ authentik_compose }}"
+        regexp: '^(\s*image:\s*docker\.io/library/redis):alpine\s*$'
+        replace: '\1:8-alpine'
+      register: redis_pin
+
+    - name: Note that the Redis pin needs a one-time recreate
+      ansible.builtin.debug:
+        msg: >-
+          Authentik Redis tag changed to redis:8-alpine. Run once:
+          sudo db-container-update --only authentik --service redis --force-recreate --allow-config-drift
+      when: redis_pin.changed
+
+    - name: Install systemd units
+      ansible.builtin.copy:
+        src: "files/{{ item }}"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: 0644
+      loop:
+        - db-container-update.service
+        - db-container-update.timer
+      register: units
+
+    - name: Enable and start weekly timer
+      ansible.builtin.systemd:
+        name: db-container-update.timer
+        enabled: yes
+        state: started
+        daemon_reload: "{{ units.changed }}"

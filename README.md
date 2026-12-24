@@ -33,6 +33,7 @@ Collection of Ansible playbooks for Ubuntu server management, Docker services, a
 ├── ansible_basic_setup/          # Initial server setup
 ├── deploy_docker_service/       # Service deployments  
 ├── backup_service/              # Backup operations
+├── update_service/              # Scheduled container updates
 ├── tear_down_service/          # Cleanup operations
 ├── nfs_project/                # NFS infrastructure
 ├── docker/                     # Docker compose files
@@ -55,6 +56,7 @@ This project is designed to work with [Semaphore](https://github.com/ansible-sem
 - **Initial Setup**: `ansible_basic_setup/initial.yml`
 - **Docker Services**: `deploy_docker_service/deploy_*.yml`
 - **Backup Operations**: `backup_service/backup_*.yml`
+- **Weekly DB container updates**: `update_service/deploy_db_container_updates.yml` (see [update_service/README.md](update_service/README.md))
 - **NFS Setup**: `nfs_project/setup_nfs_server.yml`
 - **Camera/NVR**: See [docs/camera_nvr.md](docs/camera_nvr.md)
 

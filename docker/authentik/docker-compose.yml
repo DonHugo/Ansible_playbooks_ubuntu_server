@@ -20,7 +20,8 @@ services:
 
   redis:
     container_name: authentik_redis
-    image: docker.io/library/redis:alpine
+    # Pinned to major 8; weekly db-container-update only applies patch/minor updates.
+    image: docker.io/library/redis:8-alpine
     restart: unless-stopped
     command: --save 60 1 --loglevel warning
     healthcheck:

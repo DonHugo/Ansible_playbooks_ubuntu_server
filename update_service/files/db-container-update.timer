@@ -1,0 +1,11 @@
+[Unit]
+Description=Run db-container-update once a week
+
+[Timer]
+# Sunday 04:15 Swedish time. Persistent=true catches up after downtime.
+OnCalendar=Sun *-*-* 04:15:00 Europe/Stockholm
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target
