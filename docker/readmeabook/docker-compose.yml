@@ -2,7 +2,7 @@ version: "3.2"
 services:
   readmeabook:
     container_name: readmeabook
-    image: ghcr.io/kikootwo/readmeabook:latest
+    image: ghcr.io/kikootwo/readmeabook:latest@sha256:3c4e18563b3e22c7b67bcf3b323e81fda840159ea6c71eee91ab13a2d49b0cf1
     restart: unless-stopped
     ports:
       - 3030:3030
