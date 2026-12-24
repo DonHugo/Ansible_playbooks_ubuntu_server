@@ -3,11 +3,14 @@
 # db-container-update — weekly patch/minor updates of the
 # Postgres and Redis containers behind Authentik and Paperless.
 #
-# Per stack (one at a time):
+# 0. Backup of ALL stacks before any change (also with --only):
+#    pg_dumpall + Redis RDB snapshot to $BACKUP_ROOT/<ts>/<stack>/.
+#    Any backup failure aborts the run before anything is updated.
+# Then per stack (one at a time):
 #   1. Preflight: tag must be pinned to a major (e.g. postgres:16-alpine),
 #      running container must match the compose config hash (no drift),
 #      compare local digest with the registry digest.
-#   2. Backup: pg_dumpall + Redis RDB snapshot to $BACKUP_ROOT/<ts>/<stack>/.
+#   2. (backup already taken in step 0)
 #   3. Pull + recreate one service at a time, health/version checks.
 #   4. App checks (Authentik ready endpoint, Paperless DB+Redis check).
 #   5. On failure: retag the previous image, recreate, restore Redis RDB
@@ -32,7 +35,7 @@ usage() {
   cat <<'EOF'
 Usage: db-container-update [options]
   --dry-run                 Read-only: report what would be updated, test that dumps work
-  --only STACK              Only process one stack
+  --only STACK              Only update one stack (all stacks are still backed up first)
   --service SERVICE         With --only: only update/recreate this compose service
   --push / --no-push        Force/skip the Uptime Kuma push (dry-run defaults to no push)
   --allow-config-drift      Accept a compose config hash mismatch (manual runs only)
@@ -279,9 +282,27 @@ cleanup_rollback_tags() {  # stack svc — keep only the newest rollback tag per
     | while read -r t; do docker rmi "$t" >/dev/null && log "removed old rollback image $t"; done
 }
 
+# Back up every configured stack before any container is touched, so that a
+# pre-update snapshot of both databases and both Redis instances always exists.
+backup_all_stacks() {
+  local stack pg rd bytes
+  for stack in $STACKS; do
+    pg=$(container_of "$stack" "${PG_SERVICE[$stack]}")
+    rd=$(container_of "$stack" "${REDIS_SERVICE[$stack]}")
+    [[ -n "$pg" && -n "$rd" ]] || { fail "$stack: backup: postgres/redis container not found"; return 1; }
+    if ((DRY_RUN)); then
+      bytes=$(docker exec "$pg" sh -c 'pg_dumpall -U "$POSTGRES_USER" --clean --if-exists' | wc -c)
+      ((bytes > 1000)) || { fail "$stack: test pg_dumpall produced only $bytes bytes"; return 1; }
+      log "$stack: dry-run: pg_dumpall OK ($bytes bytes), redis $(docker exec "$rd" redis-cli ping)"
+    else
+      backup_stack "$stack" "$pg" "$rd" || { fail "$stack: backup failed, nothing changed"; return 1; }
+    fi
+  done
+}
+
 process_stack() {
   local stack=$1 svc ctr ref img remote major variant repo want have newver needs_any=0 changes=()
-  local -A CTR=() OLD=() OLDVER=() NEEDS=() TAG=()
+  local -A OLD=() OLDVER=() NEEDS=() TAG=()
   REF=() KIND=() UPDATED=()
   local services=("${REDIS_SERVICE[$stack]}" "${PG_SERVICE[$stack]}")
   KIND[${PG_SERVICE[$stack]}]=pg
@@ -291,7 +312,6 @@ process_stack() {
   for svc in "${services[@]}"; do
     ctr=$(container_of "$stack" "$svc")
     [[ -n "$ctr" ]] || { fail "$stack/$svc: container not found"; return 1; }
-    CTR[$svc]=$ctr
     ref=$(compose "$stack" config --format json 2>/dev/null | jq -r --arg s "$svc" '.services[$s].image')
     REF[$svc]=$ref
     if [[ ! "$ref" =~ ^([^@]+):([0-9]+)(-[A-Za-z0-9._-]+)?$ ]]; then
@@ -324,16 +344,9 @@ process_stack() {
   if [[ "$SIMULATE" == preflight ]]; then fail "$stack: SIMULATED preflight failure"; return 1; fi
 
   if ((DRY_RUN)); then
-    local bytes
-    bytes=$(docker exec "${CTR[${PG_SERVICE[$stack]}]}" sh -c 'pg_dumpall -U "$POSTGRES_USER" --clean --if-exists' | wc -c)
-    ((bytes > 1000)) || { fail "$stack: test pg_dumpall produced only $bytes bytes"; return 1; }
-    log "$stack: dry-run: pg_dumpall OK ($bytes bytes), redis $(docker exec "${CTR[${REDIS_SERVICE[$stack]}]}" redis-cli ping)"
     if ((needs_any)); then SUMMARY+=("$stack would update"); else SUMMARY+=("$stack up to date"); fi
     return 0
   fi
-
-  backup_stack "$stack" "${CTR[${PG_SERVICE[$stack]}]}" "${CTR[${REDIS_SERVICE[$stack]}]}" \
-    || { fail "$stack: backup failed, nothing changed"; return 1; }
 
   if ((!needs_any)); then
     SUMMARY+=("$stack up to date")
@@ -395,10 +408,15 @@ main() {
   log "db-container-update start ts=$TS dry_run=$DRY_RUN simulate=${SIMULATE:-none} force_recreate=$FORCE_RECREATE"
 
   local stack
-  for stack in $STACKS; do
-    [[ -n "$ONLY" && "$stack" != "$ONLY" ]] && continue
-    process_stack "$stack" || { log "stopping after failure in $stack"; break; }
-  done
+  log "=== backup of all stacks ($STACKS) ==="
+  if backup_all_stacks; then
+    for stack in $STACKS; do
+      [[ -n "$ONLY" && "$stack" != "$ONLY" ]] && continue
+      process_stack "$stack" || { log "stopping after failure in $stack"; break; }
+    done
+  else
+    log "backup failed, no stack was updated"
+  fi
 
   if ((!DRY_RUN && !FAILED)); then
     find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -name '20*Z' | sort -r | tail -n +$((MIN_KEEP + 1)) \
