@@ -20,7 +20,6 @@ services:
 
   redis:
     container_name: authentik_redis
-    # Pinned to major 8; weekly db-container-update only applies patch/minor updates.
     image: docker.io/library/redis:8-alpine
     restart: unless-stopped
     command: --save 60 1 --loglevel warning
@@ -35,11 +34,10 @@ services:
 
   server:
     container_name: authentik_server
-    image: ghcr.io/goauthentik/server:2024.12.3
+    image: ghcr.io/goauthentik/server:2026.11.0@sha256:8c0a4d243e1edd6ecb31b3147e9b799a3a85ce8c4d675d1ef1a2de450dec14b1
     restart: unless-stopped
     command: server
     environment:
-      AUTHENTIK_REDIS__HOST: redis
       AUTHENTIK_POSTGRESQL__HOST: postgresql
       AUTHENTIK_POSTGRESQL__USER: authentik
       AUTHENTIK_POSTGRESQL__NAME: authentik
@@ -47,7 +45,7 @@ services:
       AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY}
       AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
     volumes:
-      - /home/hugo/authentik/media:/media
+      - /home/hugo/authentik/data:/data
       - /home/hugo/authentik/custom-templates:/templates
     ports:
       - 9001:9000
@@ -55,16 +53,13 @@ services:
     depends_on:
       postgresql:
         condition: service_healthy
-      redis:
-        condition: service_healthy
 
   worker:
     container_name: authentik_worker
-    image: ghcr.io/goauthentik/server:2024.12.3
+    image: ghcr.io/goauthentik/server:2026.11.0@sha256:8c0a4d243e1edd6ecb31b3147e9b799a3a85ce8c4d675d1ef1a2de450dec14b1
     restart: unless-stopped
     command: worker
     environment:
-      AUTHENTIK_REDIS__HOST: redis
       AUTHENTIK_POSTGRESQL__HOST: postgresql
       AUTHENTIK_POSTGRESQL__USER: authentik
       AUTHENTIK_POSTGRESQL__NAME: authentik
@@ -74,11 +69,9 @@ services:
     user: root
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - /home/hugo/authentik/media:/media
+      - /home/hugo/authentik/data:/data
       - /home/hugo/authentik/certs:/certs
       - /home/hugo/authentik/custom-templates:/templates
     depends_on:
       postgresql:
-        condition: service_healthy
-      redis:
         condition: service_healthy

@@ -1,0 +1,22 @@
+# ============================================================
+# ConvertX — self-hosted file converter
+#   - convertx : web UI + conversion engine (host port 3100)
+#
+# Docs: https://github.com/C4illin/ConvertX
+# ============================================================
+
+services:
+
+  convertx:
+    container_name: convertx
+    image: ghcr.io/c4illin/convertx:latest
+    restart: unless-stopped
+    ports:
+      - "${CONVERTX_PORT:-3100}:3000"
+    environment:
+      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in .env}
+      - HTTP_ALLOWED=${HTTP_ALLOWED:-false}
+      - ACCOUNT_REGISTRATION=${ACCOUNT_REGISTRATION:-false}
+      - AUTO_DELETE_EVERY_N_HOURS=${AUTO_DELETE_EVERY_N_HOURS:-24}
+    volumes:
+      - "${CONVERTX_DATA_DIR:-/home/hugo/convertx/data}:/app/data"

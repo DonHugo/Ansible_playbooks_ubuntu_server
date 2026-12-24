@@ -60,7 +60,7 @@ services:
   # ----------------------------------------------------------
   tika:
     container_name: paperless_tika
-    image: docker.io/apache/tika:latest
+    image: docker.io/apache/tika:3.3.3.0
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/9998' 2>/dev/null || exit 1"]
@@ -133,8 +133,15 @@ services:
       PAPERLESS_URL: ${PAPERLESS_URL:-http://localhost:8010}
       # Include paperless-ngx alias so internal container-to-container calls are accepted
       PAPERLESS_ALLOWED_HOSTS: ${PAPERLESS_ALLOWED_HOSTS:-paperless-ngx,192.168.0.111,localhost,127.0.0.1}
+      PAPERLESS_APPS: allauth.socialaccount.providers.openid_connect
+      PAPERLESS_SOCIALACCOUNT_PROVIDERS: ${PAPERLESS_SOCIALACCOUNT_PROVIDERS:?required}
+      PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS: "false"
+      PAPERLESS_SOCIAL_AUTO_SIGNUP: "false"
+      PAPERLESS_CSRF_TRUSTED_ORIGINS: https://paperless.tells.se
+      PAPERLESS_PROXY_SSL_HEADER: '["HTTP_X_FORWARDED_PROTO","https"]'
       PAPERLESS_TIME_ZONE: ${TZ:-Europe/Stockholm}
       PAPERLESS_OCR_LANGUAGE: ${PAPERLESS_OCR_LANGUAGE:-eng}
+      PAPERLESS_OCR_LANGUAGES: swe
       # Paperless-AI handles metadata classification in this stack, so disable
       # the separate built-in classifier training job and its empty-data alerts.
       PAPERLESS_TRAIN_TASK_CRON: ${PAPERLESS_TRAIN_TASK_CRON:-disable}
@@ -142,6 +149,7 @@ services:
       PAPERLESS_ADMIN_PASSWORD: ${PAPERLESS_ADMIN_PASSWORD}
       PAPERLESS_ADMIN_MAIL: ${PAPERLESS_ADMIN_MAIL:-admin@localhost}
       USERMAP_UID: 1000
+      PAPERLESS_CONSUMER_RECURSIVE: "true"
       USERMAP_GID: 1000
     networks:
       paperless_net:
@@ -161,6 +169,8 @@ services:
     ports:
       - "3000:3000"
     user: "0:0"
+    cap_add:
+      - DAC_OVERRIDE
     cap_drop:
       - ALL
     security_opt:
@@ -179,7 +189,6 @@ services:
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
       # --- OpenAI settings (cloud AI, primary) ---
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o}
       # --- Custom / DeepSeek / OpenRouter (optional) ---
       CUSTOM_BASE_URL: ${CUSTOM_BASE_URL:-}
       CUSTOM_API_KEY: ${CUSTOM_API_KEY:-}
