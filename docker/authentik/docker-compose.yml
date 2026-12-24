@@ -18,20 +18,6 @@ services:
       POSTGRES_USER: authentik
       POSTGRES_DB: authentik
 
-  redis:
-    container_name: authentik_redis
-    image: docker.io/library/redis:8-alpine
-    restart: unless-stopped
-    command: --save 60 1 --loglevel warning
-    healthcheck:
-      test: ["CMD-SHELL", "redis-cli ping | grep PONG"]
-      start_period: 20s
-      interval: 30s
-      retries: 5
-      timeout: 3s
-    volumes:
-      - /home/hugo/authentik/redis:/data
-
   server:
     container_name: authentik_server
     image: ghcr.io/goauthentik/server:2026.11.0@sha256:8c0a4d243e1edd6ecb31b3147e9b799a3a85ce8c4d675d1ef1a2de450dec14b1

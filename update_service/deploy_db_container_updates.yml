@@ -7,9 +7,6 @@
 #   /etc/db-container-update/kuma.env              (only if db_update_kuma_push_url is set)
 #   db-container-update.service + .timer           (Sunday 04:15 Europe/Stockholm)
 #
-# Also pins Authentik's Redis image from the floating redis:alpine tag to
-# its current major (redis:8-alpine) so updates never cross a major version.
-#
 # Usage:
 #   ansible-playbook -i inventory/semaphore_inventory.yml.local \
 #     update_service/deploy_db_container_updates.yml \
@@ -19,9 +16,6 @@
 
 - hosts: "{{ target_hosts | default('ubuntu_main') }}"
   become: yes
-
-  vars:
-    authentik_compose: /home/ansible/repos/Ansible_playbooks_ubuntu_server/docker/authentik/docker-compose.yml
 
   tasks:
 
@@ -65,21 +59,6 @@
         mode: 0600
       no_log: true
       when: db_update_kuma_push_url is defined
-
-    # Floating redis:alpine allows major jumps; pin to the running major.
-    - name: Pin Authentik Redis image to its current major
-      ansible.builtin.replace:
-        path: "{{ authentik_compose }}"
-        regexp: '^(\s*image:\s*docker\.io/library/redis):alpine\s*$'
-        replace: '\1:8-alpine'
-      register: redis_pin
-
-    - name: Note that the Redis pin needs a one-time recreate
-      ansible.builtin.debug:
-        msg: >-
-          Authentik Redis tag changed to redis:8-alpine. Run once:
-          sudo db-container-update --only authentik --service redis --force-recreate --allow-config-drift
-      when: redis_pin.changed
 
     - name: Install systemd units
       ansible.builtin.copy:

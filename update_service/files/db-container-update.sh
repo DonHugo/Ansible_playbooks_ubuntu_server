@@ -210,7 +210,7 @@ check_newer_major() {  # repo variant major label — report only, never applied
   fi
 }
 
-backup_stack() {  # stack pg_ctr redis_ctr
+backup_stack() {  # stack pg_ctr [redis_ctr]
   local stack=$1 pg=$2 rd=$3 dir="$RUN_DIR/$1" rdir rfile avail_kb
   avail_kb=$(df -Pk "$BACKUP_ROOT" | awk 'NR==2{print $4}')
   ((avail_kb > MIN_FREE_KB)) || { log "$stack: only ${avail_kb}KB free in $BACKUP_ROOT"; return 1; }
@@ -220,12 +220,14 @@ backup_stack() {  # stack pg_ctr redis_ctr
   gzip -t "$dir/pg_dumpall.sql.gz" || return 1
   grep -q 'PostgreSQL database cluster dump complete' <<<"$(zcat "$dir/pg_dumpall.sql.gz" | tail -n 5)" \
     || { log "$stack: pg_dumpall incomplete"; return 1; }
-  [[ "$(docker exec "$rd" redis-cli SAVE)" == OK ]] || { log "$stack: redis SAVE failed"; return 1; }
-  rdir=$(docker exec "$rd" redis-cli --raw CONFIG GET dir | sed -n 2p)
-  rfile=$(docker exec "$rd" redis-cli --raw CONFIG GET dbfilename | sed -n 2p)
-  docker cp -q "$rd:$rdir/$rfile" "$dir/redis-dump.rdb" || { log "$stack: redis copy failed"; return 1; }
-  [[ -s "$dir/redis-dump.rdb" ]] || { log "$stack: empty redis dump"; return 1; }
-  (cd "$dir" && sha256sum pg_dumpall.sql.gz redis-dump.rdb >SHA256SUMS) || return 1
+  if [[ -n "$rd" ]]; then
+    [[ "$(docker exec "$rd" redis-cli SAVE)" == OK ]] || { log "$stack: redis SAVE failed"; return 1; }
+    rdir=$(docker exec "$rd" redis-cli --raw CONFIG GET dir | sed -n 2p)
+    rfile=$(docker exec "$rd" redis-cli --raw CONFIG GET dbfilename | sed -n 2p)
+    docker cp -q "$rd:$rdir/$rfile" "$dir/redis-dump.rdb" || { log "$stack: redis copy failed"; return 1; }
+    [[ -s "$dir/redis-dump.rdb" ]] || { log "$stack: empty redis dump"; return 1; }
+  fi
+  (cd "$dir" && sha256sum ./* >SHA256SUMS) || return 1
   chmod 0600 "$dir"/*
   log "$stack: backup OK -> $dir ($(du -sh "$dir" | cut -f1))"
 }
@@ -288,12 +290,16 @@ backup_all_stacks() {
   local stack pg rd bytes
   for stack in $STACKS; do
     pg=$(container_of "$stack" "${PG_SERVICE[$stack]}")
-    rd=$(container_of "$stack" "${REDIS_SERVICE[$stack]}")
-    [[ -n "$pg" && -n "$rd" ]] || { fail "$stack: backup: postgres/redis container not found"; return 1; }
+    [[ -n "$pg" ]] || { fail "$stack: backup: postgres container not found"; return 1; }
+    rd=""
+    if [[ -n "${REDIS_SERVICE[$stack]:-}" ]]; then
+      rd=$(container_of "$stack" "${REDIS_SERVICE[$stack]}")
+      [[ -n "$rd" ]] || { fail "$stack: backup: redis container not found"; return 1; }
+    fi
     if ((DRY_RUN)); then
       bytes=$(docker exec "$pg" sh -c 'pg_dumpall -U "$POSTGRES_USER" --clean --if-exists' | wc -c)
       ((bytes > 1000)) || { fail "$stack: test pg_dumpall produced only $bytes bytes"; return 1; }
-      log "$stack: dry-run: pg_dumpall OK ($bytes bytes), redis $(docker exec "$rd" redis-cli ping)"
+      log "$stack: dry-run: pg_dumpall OK ($bytes bytes)${rd:+, redis $(docker exec "$rd" redis-cli ping)}"
     else
       backup_stack "$stack" "$pg" "$rd" || { fail "$stack: backup failed, nothing changed"; return 1; }
     fi
@@ -304,9 +310,13 @@ process_stack() {
   local stack=$1 svc ctr ref img remote major variant repo want have newver needs_any=0 changes=()
   local -A OLD=() OLDVER=() NEEDS=() TAG=()
   REF=() KIND=() UPDATED=()
-  local services=("${REDIS_SERVICE[$stack]}" "${PG_SERVICE[$stack]}")
+  local services=()
+  if [[ -n "${REDIS_SERVICE[$stack]:-}" ]]; then
+    services+=("${REDIS_SERVICE[$stack]}")
+    KIND[${REDIS_SERVICE[$stack]}]=redis
+  fi
+  services+=("${PG_SERVICE[$stack]}")
   KIND[${PG_SERVICE[$stack]}]=pg
-  KIND[${REDIS_SERVICE[$stack]}]=redis
 
   log "=== stack $stack ==="
   for svc in "${services[@]}"; do

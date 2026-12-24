@@ -5,11 +5,13 @@ patched, once a week, without ever crossing a major version.
 
 | Stack | Postgres | Redis |
 |---|---|---|
-| authentik | `authentik_postgresql` (`postgres:16-alpine`) | `authentik_redis` (`redis:8-alpine`) |
+| authentik | `authentik_postgresql` (`postgres:16-alpine`) | — |
 | paperless | `paperless_db` (`postgres:16-alpine`) | `paperless_redis` (`redis:7-alpine`) |
 
-Authentik 2026.x no longer uses Redis. `authentik_redis` is still running and
-is updated, but it can be removed in a separate change.
+Authentik 2025.10+ no longer uses Redis, so `authentik_redis` was removed on
+2026-12-24. Its old data directory `/home/hugo/authentik/redis` (bind mount) is
+kept for now and can be deleted later. `REDIS_SERVICE` in the config is optional
+per stack.
 
 ## How it works
 
@@ -20,7 +22,8 @@ processes one stack at a time:
 
 1. **Backup of all stacks**, on every real run and before any container is
    touched (also with `--only`): for both Authentik and Paperless, `pg_dumpall`
-   (gzip, checked for completeness) and a Redis `SAVE` + `dump.rdb` copy go to
+   (gzip, checked for completeness) and, where the stack has Redis, a Redis
+   `SAVE` + `dump.rdb` copy go to
    `/var/backups/db-container-update/<UTC-timestamp>/<stack>/` (root, 0700/0600,
    with `SHA256SUMS`). If any backup fails, nothing is updated and Kuma gets
    `down`. Retention is 60 days, and the newest 8 runs are always kept.
@@ -61,10 +64,8 @@ ansible-playbook -i inventory/semaphore_inventory.yml.local \
 ```
 
 Omit `-e db_update_kuma_push_url=...` to keep the existing
-`/etc/db-container-update/kuma.env`. The playbook also pins Authentik Redis
-from `redis:alpine` to `redis:8-alpine` in the live compose file. After that
-change, run this once:
-`sudo db-container-update --only authentik --service redis --force-recreate --allow-config-drift`.
+`/etc/db-container-update/kuma.env`. Compose files are not edited by the
+playbook; they come from this repo's checkout on ubuntu-1.
 
 ## Manual use
 
@@ -72,8 +73,8 @@ change, run this once:
 sudo db-container-update --dry-run              # read-only; also test-runs pg_dumpall
 sudo systemctl start db-container-update.service   # same as the timer
 journalctl -u db-container-update.service -n 50
-sudo db-container-update --only authentik --service redis --force-recreate \
-  --simulate-failure healthcheck                 # alarm + rollback test (Authentik does not use this Redis)
+sudo db-container-update --only paperless --service paperless_redis --force-recreate \
+  --simulate-failure healthcheck                 # alarm + rollback test (brief Paperless Redis restart)
 sudo db-container-update --simulate-failure preflight   # alarm test without touching containers
 ```
 
