@@ -1,0 +1,24 @@
+# Immich machine learning for the Immich server on Unraid (192.168.0.101).
+# Port 3003 is LAN-bound and restricted to Unraid by immich-ml-firewall (see firewall/).
+# Keep the image on the same Immich major/minor as the server on Unraid.
+services:
+  immich-machine-learning:
+    container_name: immich_machine_learning
+    image: ghcr.io/immich-app/immich-machine-learning:v4.0.1@sha256:0d8d2f2fcb6da353f4b1ed033300f96748b4a22153bea0d7c47f95053637ccc5
+    restart: unless-stopped
+    ports:
+      - "192.168.0.111:3003:3003"
+    environment:
+      TZ: Europe/Stockholm
+      MACHINE_LEARNING_WORKERS: 1
+      MACHINE_LEARNING_REQUEST_THREADS: 2
+      MACHINE_LEARNING_MODEL_INTER_OP_THREADS: 1
+      MACHINE_LEARNING_MODEL_INTRA_OP_THREADS: 4
+      MACHINE_LEARNING_WORKER_TIMEOUT: 300
+    volumes:
+      - model-cache:/cache
+    cpus: 6
+    mem_limit: 6g
+
+volumes:
+  model-cache:

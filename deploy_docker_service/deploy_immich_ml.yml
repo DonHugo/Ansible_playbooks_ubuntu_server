@@ -1,0 +1,60 @@
+---
+# Deploy Immich machine learning on ubuntu-1 (ubuntu_main).
+# The Immich server runs on Unraid and uses http://192.168.0.111:3003.
+# The firewall is installed and started before the container so the port is never open to the LAN.
+
+- hosts: ubuntu_main
+  become: yes
+  vars:
+    repo_dir: /home/ansible/repos/Ansible_playbooks_ubuntu_server
+    compose_dir: "{{ repo_dir }}/docker/immich-ml"
+
+  tasks:
+    - name: Clone/update repository
+      ansible.builtin.git:
+        repo: https://github.com/DonHugo/Ansible_playbooks_ubuntu_server.git
+        dest: "{{ repo_dir }}"
+        update: yes
+
+    - name: Install firewall script
+      ansible.builtin.copy:
+        src: "{{ compose_dir }}/firewall/immich-ml-firewall"
+        dest: /usr/local/sbin/immich-ml-firewall
+        mode: "0755"
+        remote_src: yes
+
+    - name: Install firewall settings
+      ansible.builtin.copy:
+        src: "{{ compose_dir }}/firewall/immich-ml-firewall.default"
+        dest: /etc/default/immich-ml-firewall
+        mode: "0644"
+        remote_src: yes
+
+    - name: Install firewall unit
+      ansible.builtin.copy:
+        src: "{{ compose_dir }}/firewall/immich-ml-firewall.service"
+        dest: /etc/systemd/system/immich-ml-firewall.service
+        mode: "0644"
+        remote_src: yes
+
+    - name: Enable and (re)apply firewall
+      ansible.builtin.systemd:
+        name: immich-ml-firewall
+        enabled: yes
+        state: restarted
+        daemon_reload: yes
+
+    - name: Start Immich ML
+      ansible.builtin.command:
+        cmd: docker compose up -d --remove-orphans
+        chdir: "{{ compose_dir }}"
+      changed_when: true
+
+    - name: Wait for Immich ML to respond
+      ansible.builtin.uri:
+        url: http://192.168.0.111:3003/ping
+        return_content: yes
+      register: ml_ping
+      retries: 20
+      delay: 15
+      until: ml_ping.status == 200 and 'pong' in ml_ping.content

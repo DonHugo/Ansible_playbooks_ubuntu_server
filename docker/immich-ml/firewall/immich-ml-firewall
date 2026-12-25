@@ -1,0 +1,20 @@
+#!/bin/sh
+# Allows only the Immich server (Unraid) to reach the published ML port.
+# Reads ML_BIND, ML_PORT and ALLOW_IP from /etc/default/immich-ml-firewall.
+set -eu
+
+. /etc/default/immich-ml-firewall
+chain=IMMICH_ML_ONLY
+
+if ! iptables -w -S "$chain" >/dev/null 2>&1; then
+    iptables -w -N "$chain"
+fi
+iptables -w -F "$chain"
+iptables -w -A "$chain" -s "$ALLOW_IP/32" -j RETURN
+iptables -w -A "$chain" -j DROP
+
+if ! iptables -w -C DOCKER-USER -p tcp -m conntrack --ctdir ORIGINAL \
+    --ctorigdst "$ML_BIND" --ctorigdstport "$ML_PORT" -j "$chain" 2>/dev/null; then
+    iptables -w -I DOCKER-USER 1 -p tcp -m conntrack --ctdir ORIGINAL \
+        --ctorigdst "$ML_BIND" --ctorigdstport "$ML_PORT" -j "$chain"
+fi

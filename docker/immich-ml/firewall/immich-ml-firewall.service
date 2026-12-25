@@ -1,0 +1,13 @@
+[Unit]
+Description=Restrict Immich ML Docker port to the Immich server
+Requires=docker.service
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/immich-ml-firewall
+RemainAfterExit=yes
+
+[Install]
+WantedBy=docker.service
