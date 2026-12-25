@@ -52,7 +52,7 @@ services:
       # Fixed time (container runs in UTC): 23:00 UTC = 00:00 CET / 01:00 CEST, before the
       # Semaphore backup_photoprism copy at 01:40. The default "daily" picks a random time on each start.
       PHOTOPRISM_BACKUP_SCHEDULE: "0 23 * * *"
-      PHOTOPRISM_INDEX_SCHEDULE: "30 23 * * *"       # nightly index so files added outside PhotoPrism (e.g. Immich uploads) appear
+      PHOTOPRISM_INDEX_SCHEDULE: "0 22 * * *"        # 22:00 UTC = 23:00 CET, before the backup above; picks up files added outside PhotoPrism (e.g. Immich uploads)
       
     working_dir: "/photoprism" # do not change or remove
     ## Storage Folders: "~" is a shortcut for your home directory, "." for the current directory
