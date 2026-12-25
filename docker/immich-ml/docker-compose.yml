@@ -6,6 +6,8 @@ services:
     container_name: immich_machine_learning
     image: ghcr.io/immich-app/immich-machine-learning:v4.0.1@sha256:0d8d2f2fcb6da353f4b1ed033300f96748b4a22153bea0d7c47f95053637ccc5
     restart: unless-stopped
+    # ubuntu-1 has no free Docker address pools; the default bridge is enough for one container.
+    network_mode: bridge
     ports:
       - "192.168.0.111:3003:3003"
     environment:
