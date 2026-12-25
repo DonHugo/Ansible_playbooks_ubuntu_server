@@ -49,6 +49,9 @@ services:
       PHOTOPRISM_SITE_DESCRIPTION: ""                # meta site description
       PHOTOPRISM_SITE_AUTHOR: ""                     # meta site authoro
       PHOTOPRISM_SPONSOR: "true"
+      # Fixed time (container runs in UTC): 23:00 UTC = 00:00 CET / 01:00 CEST, before the
+      # Semaphore backup_photoprism copy at 01:40. The default "daily" picks a random time on each start.
+      PHOTOPRISM_BACKUP_SCHEDULE: "0 23 * * *"
       
     working_dir: "/photoprism" # do not change or remove
     ## Storage Folders: "~" is a shortcut for your home directory, "." for the current directory

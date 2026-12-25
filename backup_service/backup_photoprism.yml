@@ -1,20 +1,56 @@
 - hosts: all
   become: yes
   vars:
-    photoprism_dump_dir: /home/skogsparlan/backup/app_backup/photoprism/backup/mysql
+    photoprism_source_backup_dir: /home/hugo/photoprism/storage/backup
+    photoprism_backup_dest: /home/skogsparlan/backup/app_backup/photoprism
+    photoprism_source_dump_dir: "{{ photoprism_source_backup_dir }}/mysql"
+    photoprism_dump_dir: "{{ photoprism_backup_dest }}/backup/mysql"
     photoprism_dump_keep: 30
+    # PhotoPrism dumps daily; a newest dump older than this means the dump did not run
+    # (or ran after this job), so fail instead of reporting success with nothing new.
+    photoprism_dump_max_age_hours: 26
   tasks:
   - name: create directories if they don't exist
     file:
-      path: "/home/skogsparlan/backup/app_backup/photoprism/"
+      path: "{{ photoprism_backup_dest }}/"
       state: directory
 
-  - name: Copy a new "ntp.conf" file into place, backing up the original if it differs from the copied version
+  - name: Find PhotoPrism database dumps on the host
+    ansible.builtin.find:
+      paths: "{{ photoprism_source_dump_dir }}"
+      patterns: '^[0-9]{4}-[0-9]{2}-[0-9]{2}(_[0-9]{6})?\.sql.*$'
+      use_regex: true
+      file_type: file
+    register: photoprism_source_dumps
+
+  - name: Copy PhotoPrism backups (database dumps and album YAML) to the share
     ansible.builtin.copy:
       remote_src: true
-      src: /home/hugo/photoprism/storage/backup
-      dest: /home/skogsparlan/backup/app_backup/photoprism/
+      src: "{{ photoprism_source_backup_dir }}"
+      dest: "{{ photoprism_backup_dest }}/"
       backup: yes
+
+  - name: Check that a recent PhotoPrism dump exists
+    ansible.builtin.assert:
+      that:
+        - photoprism_source_dumps.files | length > 0
+        - (now().timestamp() - (photoprism_source_dumps.files | map(attribute='mtime') | max)) < photoprism_dump_max_age_hours * 3600
+      fail_msg: >-
+        Newest PhotoPrism dump in {{ photoprism_source_dump_dir }} is missing or older than
+        {{ photoprism_dump_max_age_hours }} h. Check PHOTOPRISM_BACKUP_SCHEDULE and the PhotoPrism logs.
+
+  - name: Stat the newest dump on the share
+    ansible.builtin.stat:
+      path: "{{ photoprism_dump_dir }}/{{ (photoprism_source_dumps.files | sort(attribute='mtime') | last).path | basename }}"
+      get_checksum: false
+    register: photoprism_newest_copy
+
+  - name: Check that the newest dump was copied completely
+    ansible.builtin.assert:
+      that:
+        - photoprism_newest_copy.stat.exists
+        - photoprism_newest_copy.stat.size == (photoprism_source_dumps.files | sort(attribute='mtime') | last).size
+      fail_msg: "Newest PhotoPrism dump was not copied to {{ photoprism_dump_dir }}."
 
   # Retention: keep the newest N dumps. One dump = one date key (2026-12-23, 2026-12-24_004400);
   # all variants of a key (.sql, .sql.gz, Ansible backup copies) are kept or removed together.
