@@ -14,9 +14,6 @@ All backups are stored on the server under:
 | Playbook | Service | What is backed up |
 |---|---|---|
 | `backup_paperless.yml` | Paperless-NGX + AI | DB dump, documents, index, AI data, .env |
-| `backup_sonarr.yml` | Sonarr | Config + built-in backups |
-| `backup_radarr.yml` | Radarr | Config + built-in backups |
-| `backup_bazarr.yml` | Bazarr | Config |
 | `backup_prowlarr.yml` | Prowlarr | Config |
 | `backup_photoprism.yml` | Photoprism | Config + storage |
 | `backup_nzbget.yml` | NZBGet | Config |
