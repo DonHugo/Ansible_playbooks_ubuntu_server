@@ -1,0 +1,30 @@
+# ============================================================
+# Obsidian Self-hosted LiveSync — CouchDB backend (ubuntu-1)
+#
+# Public URL: https://obsidian.tells.se (NPM on Home Assistant
+# 192.168.0.110 -> 192.168.0.111:5984). Clients authenticate
+# directly against CouchDB; no Authentik in front.
+#
+# Host layout (created by deploy_obsidian_livesync.yml):
+#   /home/hugo/obsidian-livesync/.env      admin credentials (0600)
+#   /home/hugo/obsidian-livesync/data      CouchDB databases
+#   /home/hugo/obsidian-livesync/local.d   10-livesync.ini (from this
+#                                          directory) + docker.ini
+#                                          written by the image
+#
+# Docs: https://github.com/vrtmrz/obsidian-livesync/blob/main/docs/setup_own_server.md
+# ============================================================
+
+services:
+
+  couchdb:
+    container_name: obsidian-livesync-couchdb
+    image: couchdb:3.5
+    restart: unless-stopped
+    env_file:
+      - /home/hugo/obsidian-livesync/.env
+    ports:
+      - "192.168.0.111:5984:5984"
+    volumes:
+      - /home/hugo/obsidian-livesync/data:/opt/couchdb/data
+      - /home/hugo/obsidian-livesync/local.d:/opt/couchdb/etc/local.d

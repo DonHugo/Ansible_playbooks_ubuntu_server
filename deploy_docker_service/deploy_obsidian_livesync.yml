@@ -1,0 +1,92 @@
+---
+# ============================================================
+# Deploy the CouchDB backend for Obsidian Self-hosted LiveSync
+# on ubuntu-1 (port 192.168.0.111:5984, public via NPM as
+# https://obsidian.tells.se).
+#
+# Prerequisite (once, outside this playbook):
+#   Copy docker/obsidian-livesync/.env.example to
+#   /home/hugo/obsidian-livesync/.env (mode 0600) and set secrets.
+#
+# Database and member account (once, after first start):
+#   PUT /obsidian-parlan, PUT /_users/org.couchdb.user:obsidian and
+#   PUT /obsidian-parlan/_security with members.names ["obsidian"].
+# ============================================================
+
+- hosts: all
+  become: yes
+  vars:
+    livesync_root: /home/hugo/obsidian-livesync
+    livesync_repo: /home/ansible/repos/Ansible_playbooks_ubuntu_server
+  tasks:
+    - name: Install Python Docker SDK (deb)
+      ansible.builtin.package:
+        name: python3-docker
+        state: present
+      when: ansible_os_family == "Debian"
+
+    - name: Ensure the LiveSync root directory exists
+      ansible.builtin.file:
+        path: "{{ livesync_root }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Ensure CouchDB data and config directories exist (uid 5984)
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: "5984"
+        group: "5984"
+        mode: "0750"
+      loop:
+        - "{{ livesync_root }}/data"
+        - "{{ livesync_root }}/local.d"
+
+    - name: Check that the secrets file exists
+      ansible.builtin.stat:
+        path: "{{ livesync_root }}/.env"
+      register: livesync_env
+
+    - name: Fail if the secrets file is missing or readable by others
+      ansible.builtin.assert:
+        that:
+          - livesync_env.stat.exists
+          - livesync_env.stat.mode == "0600"
+        fail_msg: "Create {{ livesync_root }}/.env (mode 0600) from docker/obsidian-livesync/.env.example first."
+
+    - name: Clone the Git repository
+      ansible.builtin.git:
+        repo: https://github.com/DonHugo/Ansible_playbooks_ubuntu_server.git
+        dest: "{{ livesync_repo }}"
+        clone: yes
+        update: yes
+
+    - name: Install the LiveSync CouchDB settings
+      ansible.builtin.copy:
+        remote_src: true
+        src: "{{ livesync_repo }}/docker/obsidian-livesync/livesync.ini"
+        dest: "{{ livesync_root }}/local.d/10-livesync.ini"
+        owner: "5984"
+        group: "5984"
+        mode: "0640"
+      register: livesync_ini
+
+    - name: Deploy the CouchDB stack (Compose v2)
+      community.docker.docker_compose_v2:
+        project_src: "{{ livesync_repo }}/docker/obsidian-livesync/"
+        recreate: "{{ 'always' if livesync_ini.changed else 'auto' }}"
+      register: output
+
+    - name: Wait for CouchDB to answer /_up
+      ansible.builtin.uri:
+        url: http://192.168.0.111:5984/_up
+        status_code: 200
+      register: livesync_up
+      until: livesync_up.status == 200
+      retries: 20
+      delay: 3
+
+    - debug:
+        var: output

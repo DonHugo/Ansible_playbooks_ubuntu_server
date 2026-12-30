@@ -18,6 +18,7 @@ All backups are stored on the server under:
 | `backup_photoprism.yml` | Photoprism | Config + storage |
 | `backup_nzbget.yml` | NZBGet | Config |
 | `backup_qbittorrent.yml` | qBittorrent | Config |
+| `backup_obsidian_livesync.yml` | Obsidian LiveSync (CouchDB) | Data, config and .env as tar.gz, newest 30 runs kept |
 
 ---
 

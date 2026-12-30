@@ -1,0 +1,68 @@
+---
+# Back up the Obsidian LiveSync CouchDB (data, config and .env) to the
+# Unraid backup share. CouchDB database files are append-only, so a copy
+# taken while the server runs is consistent.
+- hosts: all
+  become: yes
+  vars:
+    livesync_root: /home/hugo/obsidian-livesync
+    livesync_backup_dest: /home/skogsparlan/backup/app_backup/obsidian-livesync
+    livesync_backup_keep: 30
+  tasks:
+    - name: Set the backup timestamp
+      ansible.builtin.set_fact:
+        livesync_backup_dir: "{{ livesync_backup_dest }}/{{ now(utc=true, fmt='%Y-%m-%d_%H%M%S') }}"
+
+    - name: Create the backup directory
+      ansible.builtin.file:
+        path: "{{ livesync_backup_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Archive CouchDB data, config and .env
+      ansible.builtin.command:
+        argv:
+          - tar
+          - -czf
+          - "{{ livesync_backup_dir }}/obsidian-livesync.tar.gz"
+          - -C
+          - "{{ livesync_root }}"
+          - data
+          - local.d
+          - .env
+      changed_when: true
+
+    - name: List the archive
+      ansible.builtin.command:
+        argv: [tar, -tzf, "{{ livesync_backup_dir }}/obsidian-livesync.tar.gz"]
+      register: livesync_archive
+      changed_when: false
+
+    - name: Check that the archive holds the databases and config
+      ansible.builtin.assert:
+        that:
+          - "'data/_dbs.couch' in livesync_archive.stdout_lines"
+          - "'local.d/docker.ini' in livesync_archive.stdout_lines"
+          - livesync_archive.stdout_lines | select('match', '^data/shards/.+\\.couch$') | list | length > 0
+        fail_msg: "Archive in {{ livesync_backup_dir }} is incomplete."
+
+    - name: Restrict archive permissions
+      ansible.builtin.file:
+        path: "{{ livesync_backup_dir }}/obsidian-livesync.tar.gz"
+        mode: "0600"
+
+    - name: Find backup runs
+      ansible.builtin.find:
+        paths: "{{ livesync_backup_dest }}"
+        patterns: '^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}$'
+        use_regex: true
+        file_type: directory
+      register: livesync_runs
+
+    - name: Remove runs older than the newest {{ livesync_backup_keep }}
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ (livesync_runs.files | sort(attribute='path'))[:-livesync_backup_keep] }}"
+      loop_control:
+        label: "{{ item.path | basename }}"
