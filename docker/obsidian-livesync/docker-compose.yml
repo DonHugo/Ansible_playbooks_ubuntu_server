@@ -21,6 +21,8 @@ services:
     container_name: obsidian-livesync-couchdb
     image: couchdb:3.5
     restart: unless-stopped
+    # ubuntu-1 has no free Docker address pools; the default bridge is enough for one container.
+    network_mode: bridge
     env_file:
       - /home/hugo/obsidian-livesync/.env
     ports:
